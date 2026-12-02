@@ -48,8 +48,8 @@ En modo prueba:
 El tema pasa automáticamente de *Próximamente* a disponible en el temario y en la portada.
 
 > **Caché del navegador:** GitHub Pages guarda los archivos en caché unos 10 minutos. Los
-> scripts de `index.html` llevan `?v=2` al final; cada vez que publiques cambios, sube ese
-> número en todas las líneas (por ejemplo a `?v=3`) para que los navegadores descarguen
+> scripts de `index.html` llevan `?v=3` al final; cada vez que publiques cambios, sube ese
+> número en todas las líneas (por ejemplo a `?v=4`) para que los navegadores descarguen
 > la versión nueva.
 
 Para cambiar la marca ("JR") o el título, edita `marca` y `curso` en `js/config.js`.

@@ -1,18 +1,29 @@
 /* =========================================================================
    RELACIONES ENTRE ENTIDADES
-   Ejemplo continuo sobre el proyecto app3: Mago, Gremio, Hechizo y Varita.
+   Una subpágina por tipo de relación, todas sobre el proyecto app3:
+     relaciones            ¿Qué es una relación?
+     rel-muchos-a-uno      Mago -> Gremio        (@ManyToOne)
+     rel-uno-a-muchos      Gremio -> Magos       (@OneToMany)
+     rel-dos-lados         Las dos partes juntas (bidireccional)
+     rel-muchos-a-muchos   Mago <-> Hechizo      (@ManyToMany)
+     rel-consultas         Consultas con relaciones
    ========================================================================= */
 (function () {
   const URL = () => (window.CONFIG && CONFIG.urlBase) || "http://localhost:9090";
+  const post = (ruta, json) =>
+    `curl -X POST ${URL()}${ruta} \\\n  -H "Content-Type: application/json" \\\n  -d '${json}'`;
+  const put = (ruta, json) =>
+    `curl -X PUT ${URL()}${ruta} \\\n  -H "Content-Type: application/json" \\\n  -d '${json}'`;
 
-  /* ---------------- Muchos a uno: Mago -> Gremio ---------------- */
+  /* =====================================================================
+     CÓDIGO
+     ===================================================================== */
+
+  // ---------- Gremio sin relación (se usa en "muchos a uno") ----------
   const GREMIO = `
 package com.jr.app3.model;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
+import jakarta.persistence.*;
 import lombok.Data;
 
 @Data
@@ -25,6 +36,7 @@ public class Gremio {
     private String nombre;
 }`;
 
+  // ---------- Muchos a uno ----------
   const MAGO_N1 = `
 package com.jr.app3.model;
 
@@ -41,8 +53,9 @@ public class Mago {
     private String nombre;
     private double fuerza;
 
-    @ManyToOne                        // muchos magos -> un gremio
-    @JoinColumn(name = "gremio_id")   // columna FK en la tabla mago
+    // ===== NUEVO: el gremio al que pertenece =====
+    @ManyToOne
+    @JoinColumn(name = "gremio_id")
     private Gremio gremio;
 }`;
   const MAGO_N1_P = `
@@ -61,12 +74,96 @@ public class Mago {
     private String nombre;
     private double fuerza;
 
-    // TODO: relación "muchos magos pertenecen a un gremio"
-    //       con la columna FK gremio_id
+    // TODO: muchos magos pertenecen a un gremio
+    //       (columna FK: gremio_id)
     private Gremio gremio;
 }`;
 
-  const EDITAR = `
+  const GREMIO_REPO = `
+package com.jr.app3.repository;
+
+import com.jr.app3.model.Gremio;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface GremioRepository extends JpaRepository<Gremio, Integer> {
+}`;
+  const GREMIO_SERV = `
+package com.jr.app3.service;
+
+import com.jr.app3.model.Gremio;
+import com.jr.app3.repository.GremioRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Optional;
+
+@Service
+public class GremioService {
+
+    private GremioRepository gremioRepository;
+
+    public GremioService(GremioRepository gremioRepository){
+        this.gremioRepository = gremioRepository;
+    }
+
+    public List<Gremio> traerTodos(){
+        return gremioRepository.findAll();
+    }
+
+    public Optional<Gremio> traerUno(int id){
+        return gremioRepository.findById(id);
+    }
+
+    public Gremio guardar(Gremio gremio){
+        return gremioRepository.save(gremio);
+    }
+}`;
+  const GREMIO_CTRL = `
+package com.jr.app3.controller;
+
+import com.jr.app3.model.Gremio;
+import com.jr.app3.service.GremioService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/gremio")
+public class GremioController {
+
+    private GremioService gremioService;
+
+    public GremioController(GremioService gremioService){
+        this.gremioService = gremioService;
+    }
+
+    @GetMapping
+    public List<Gremio> verTodos(){
+        return gremioService.traerTodos();
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<Gremio> traerUno(@PathVariable int id){
+        return gremioService.traerUno(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping
+    public ResponseEntity<Gremio> guardar(@RequestBody Gremio gremio){
+        return new ResponseEntity<>(gremioService.guardar(gremio), HttpStatus.CREATED);
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<Gremio> editar(@PathVariable int id, @RequestBody Gremio gremio){
+        gremio.setId(id);
+        return ResponseEntity.ok(gremioService.guardar(gremio));
+    }
+}`;
+
+  const EDITAR_GREMIO = `
     //EDITAR
     public Optional <Mago> editar(int id, Mago magoActualziado){
         return magoRepository.findById(id)
@@ -79,7 +176,7 @@ public class Mago {
                 });
     }`;
 
-  /* ---------------- Uno a muchos (unidireccional) ---------------- */
+  // ---------- Uno a muchos ----------
   const GREMIO_1N = `
 package com.jr.app3.model;
 
@@ -97,8 +194,30 @@ public class Gremio {
     private int id;
     private String nombre;
 
-    @OneToMany                        // un gremio -> muchos magos
-    @JoinColumn(name = "gremio_id")   // la FK sigue en la tabla mago
+    // ===== NUEVO: la lista de sus magos =====
+    @OneToMany
+    @JoinColumn(name = "gremio_id")
+    private List<Mago> magos;
+}`;
+  const GREMIO_1N_P = `
+package com.jr.app3.model;
+
+import jakarta.persistence.*;
+import lombok.Data;
+
+import java.util.List;
+
+@Data
+@Entity
+public class Gremio {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private int id;
+    private String nombre;
+
+    // TODO: un gremio tiene muchos magos
+    //       (la FK gremio_id va en la tabla mago)
     private List<Mago> magos;
 }`;
   const MAGO_SOLO = `
@@ -116,35 +235,12 @@ public class Mago {
     private int id;
     private String nombre;
     private double fuerza;
+
     // sin atributo gremio
 }`;
 
-  /* ---------------- Bidireccional ---------------- */
-  const GREMIO_BI = `
-package com.jr.app3.model;
-
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.Setter;
-
-import java.util.List;
-
-@Getter
-@Setter                                   // aquí NO usamos @Data
-@Entity
-public class Gremio {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private int id;
-    private String nombre;
-
-    @OneToMany(mappedBy = "gremio")       // "gremio" = atributo de la clase Mago
-    @JsonIgnoreProperties("gremio")       // en cada mago de la lista, no repetir el gremio
-    private List<Mago> magos;
-}`;
-  const GREMIO_BI_P = `
+  // ---------- Las dos partes juntas ----------
+  const GREMIO_2L = `
 package com.jr.app3.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -164,25 +260,83 @@ public class Gremio {
     private int id;
     private String nombre;
 
-    // TODO: lista de magos del gremio.
-    //       La FK ya la maneja Mago: indica a qué atributo de Mago corresponde.
-    //       Evita que el JSON entre en un ciclo infinito.
+    @OneToMany(mappedBy = "gremio")
+    @JsonIgnoreProperties("gremio")
     private List<Mago> magos;
 }`;
-  const MAGO_BI = `
+  const GREMIO_2L_P = `
+package com.jr.app3.model;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.util.List;
+
+@Getter
+@Setter
+@Entity
+public class Gremio {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private int id;
+    private String nombre;
+
+    // TODO: lista de magos; la FK la maneja el atributo "gremio" de Mago
+    // TODO: en el JSON, no repetir el gremio dentro de cada mago
+    private List<Mago> magos;
+}`;
+  const MAGO_2L = `
+package com.jr.app3.model;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.persistence.*;
+import lombok.Data;
+
+@Data
+@Entity
+public class Mago {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private int id;
+    private String nombre;
+    private double fuerza;
+
     @ManyToOne
     @JoinColumn(name = "gremio_id")
-    @JsonIgnoreProperties("magos")        // al mostrar el gremio del mago, sin su lista
-    private Gremio gremio;`;
+    @JsonIgnoreProperties("magos")
+    private Gremio gremio;
+}`;
+  const MAGO_2L_P = `
+package com.jr.app3.model;
 
-  /* ---------------- Muchos a muchos: Mago <-> Hechizo ---------------- */
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.persistence.*;
+import lombok.Data;
+
+@Data
+@Entity
+public class Mago {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private int id;
+    private String nombre;
+    private double fuerza;
+
+    // TODO: muchos magos -> un gremio (FK gremio_id)
+    // TODO: en el JSON, no mostrar la lista de magos del gremio
+    private Gremio gremio;
+}`;
+
+  // ---------- Muchos a muchos ----------
   const HECHIZO = `
 package com.jr.app3.model;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
+import jakarta.persistence.*;
 import lombok.Data;
 
 @Data
@@ -193,39 +347,60 @@ public class Hechizo {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
     private String nombre;
-    private int mana;
 }`;
   const MAGO_NN = `
-    @ManyToMany                                         // muchos magos <-> muchos hechizos
-    @JoinTable(
-        name = "mago_hechizo",                          // tabla intermedia
-        joinColumns = @JoinColumn(name = "mago_id"),    // FK hacia esta clase (Mago)
-        inverseJoinColumns = @JoinColumn(name = "hechizo_id")  // FK hacia la otra (Hechizo)
-    )
-    private List<Hechizo> hechizos;`;
-  const MAGO_NN_P = `
-    // TODO: relación muchos a muchos con Hechizo
-    //       tabla intermedia: mago_hechizo (mago_id, hechizo_id)
-    private List<Hechizo> hechizos;`;
+package com.jr.app3.model;
 
-  /* ---------------- Uno a uno: Mago -> Varita ---------------- */
-  const VARITA = `
+import jakarta.persistence.*;
+import lombok.Data;
+
+import java.util.List;
+
 @Data
 @Entity
-public class Varita {
+public class Mago {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
-    private String madera;
-    private String nucleo;
-}`;
-  const MAGO_11 = `
-    @OneToOne                          // un mago -> una varita
-    @JoinColumn(name = "varita_id")    // FK en la tabla mago (única)
-    private Varita varita;`;
+    private String nombre;
+    private double fuerza;
 
-  /* ---------------- Consultas con datos relacionados ---------------- */
+    // ===== NUEVO: los hechizos que conoce =====
+    @ManyToMany
+    @JoinTable(
+        name = "mago_hechizo",
+        joinColumns = @JoinColumn(name = "mago_id"),
+        inverseJoinColumns = @JoinColumn(name = "hechizo_id")
+    )
+    private List<Hechizo> hechizos;
+}`;
+  const MAGO_NN_P = `
+package com.jr.app3.model;
+
+import jakarta.persistence.*;
+import lombok.Data;
+
+import java.util.List;
+
+@Data
+@Entity
+public class Mago {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private int id;
+    private String nombre;
+    private double fuerza;
+
+    // TODO: muchos magos <-> muchos hechizos
+    //       tabla intermedia mago_hechizo (mago_id, hechizo_id)
+    private List<Hechizo> hechizos;
+}`;
+  const EDITAR_HECHIZOS = `
+                   magoExiste.setHechizos(magoActualziado.getHechizos());   // NUEVO`;
+
+  // ---------- Consultas ----------
   const REPO_CONSULTAS = `
 package com.jr.app3.repository;
 
@@ -236,13 +411,13 @@ import java.util.List;
 
 public interface MagoRepository extends JpaRepository<Mago, Integer> {
 
-    // SELECT * FROM mago WHERE gremio_id = ?
+    // Magos del gremio con ese id
     List<Mago> findByGremioId(int gremioId);
 
-    // SELECT m.* FROM mago m JOIN gremio g ON m.gremio_id = g.id WHERE g.nombre = ?
+    // Magos del gremio con ese nombre
     List<Mago> findByGremioNombre(String nombre);
 
-    // SELECT m.* FROM mago m JOIN mago_hechizo mh ... JOIN hechizo h ... WHERE h.nombre = ?
+    // Magos que conocen el hechizo con ese nombre
     List<Mago> findByHechizosNombre(String nombre);
 }`;
   const REPO_CONSULTAS_P = `
@@ -255,11 +430,11 @@ import java.util.List;
 
 public interface MagoRepository extends JpaRepository<Mago, Integer> {
 
-    // TODO: magos de un gremio, buscando por el id del gremio
+    // TODO: magos del gremio con ese id
 
-    // TODO: magos de un gremio, buscando por el nombre del gremio
+    // TODO: magos del gremio con ese nombre
 
-    // TODO: magos que conocen un hechizo, buscando por el nombre del hechizo
+    // TODO: magos que conocen el hechizo con ese nombre
 }`;
   const SERV_CONSULTA = `
     //MAGOS DE UN GREMIO
@@ -273,83 +448,26 @@ public interface MagoRepository extends JpaRepository<Mago, Integer> {
         return magoService.magosDeGremio(gremioId);
     }`;
 
-
-  /* ---------------- Variantes completas para comparar ---------------- */
-  const GREMIO_1N_P = `
-@Data
-@Entity
-public class Gremio {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private int id;
-    private String nombre;
-
-    // TODO: "un gremio tiene muchos magos", con la FK gremio_id en la tabla mago
-    private List<Mago> magos;
-}`;
-  const MAGO_BI_FULL = `
-package com.jr.app3.model;
-
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import jakarta.persistence.*;
-import lombok.Data;
-
-@Data
-@Entity
-public class Mago {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private int id;
-    private String nombre;
-    private double fuerza;
-
-    @ManyToOne
-    @JoinColumn(name = "gremio_id")       // aquí vive la FK: Mago es el dueño
-    @JsonIgnoreProperties("magos")        // al mostrar el gremio del mago, sin su lista
-    private Gremio gremio;
-}`;
-  const MAGO_BI_FULL_P = `
-package com.jr.app3.model;
-
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import jakarta.persistence.*;
-import lombok.Data;
-
-@Data
-@Entity
-public class Mago {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private int id;
-    private String nombre;
-    private double fuerza;
-
-    // TODO: muchos magos -> un gremio, con la FK gremio_id
-    //       y sin mostrar la lista de magos del gremio en el JSON
-    private Gremio gremio;
-}`;
-  const JSON_MAGO_CON_GREMIO = `
+  // ---------- Respuestas JSON ----------
+  const J_MAGO_GREMIO = `
 {
   "id": 1,
   "nombre": "Merlín",
   "fuerza": 250.0,
   "gremio": { "id": 1, "nombre": "Gremio del Fénix" }
 }`;
-  const JSON_MAGO_SOLO = `
+  const J_MAGO = `
 {
   "id": 1,
   "nombre": "Merlín",
   "fuerza": 250.0
 }`;
-  const JSON_GREMIO_SOLO = `
+  const J_GREMIO = `
 {
   "id": 1,
   "nombre": "Gremio del Fénix"
 }`;
-  const JSON_GREMIO_CON_MAGOS = `
+  const J_GREMIO_MAGOS = `
 {
   "id": 1,
   "nombre": "Gremio del Fénix",
@@ -358,207 +476,336 @@ public class Mago {
     { "id": 2, "nombre": "Morgana", "fuerza": 180.0 }
   ]
 }`;
+  const J_MAGO_HECHIZOS = `
+{
+  "id": 1,
+  "nombre": "Merlín",
+  "fuerza": 250.0,
+  "hechizos": [
+    { "id": 1, "nombre": "Bola de fuego" },
+    { "id": 2, "nombre": "Escudo" }
+  ]
+}`;
 
-  // Muestra las dos clases de la relación, una debajo de otra y con su rótulo.
-  const lados = (t1, h1, t2, h2) =>
-    `<div class="lados"><p class="lado-titulo"><strong>${t1}</strong></p>${h1}<p class="lado-titulo"><strong>${t2}</strong></p>${h2}</div>`;
+  /* ---------- Tablas de ejemplo (datos) ---------- */
+  const TABLA_GREMIO = D.tabla(["id", "nombre"], [["1", "Gremio del Fénix"], ["2", "Gremio de la Luna"]]);
+  const TABLA_MAGO = D.tabla(["id", "nombre", "fuerza", "gremio_id"], [
+    ["1", "Merlín", "250", "<strong>1</strong>"],
+    ["2", "Morgana", "180", "<strong>1</strong>"],
+    ["3", "Gandalf", "300", "<strong>2</strong>"]
+  ]);
+  const datosGremioMago = () => `
+<div class="dos-tablas">
+  <div><p class="tabla-titulo">Tabla <code>gremio</code></p>${TABLA_GREMIO}</div>
+  <div><p class="tabla-titulo">Tabla <code>mago</code></p>${TABLA_MAGO}</div>
+</div>`;
 
-  const curlJson = (metodo, ruta, json) =>
-    `curl -i -X ${metodo} ${URL()}${ruta} \\\n  -H "Content-Type: application/json" \\\n  -d '${json}'`;
-
+  /* =====================================================================
+     PÁGINA 1: ¿QUÉ ES UNA RELACIÓN?
+     ===================================================================== */
   Docs.registrar("relaciones", {
     titulo: "Relaciones entre entidades",
-    resumen: "Cómo se conectan las tablas con llaves foráneas y cómo se expresa eso en JPA: muchos a uno, uno a muchos, muchos a muchos y uno a uno. Todo sobre el proyecto de Magos, agregando Gremio, Hechizo y Varita.",
-    capa: "model",
-    capaTextos: { modelo: "Mago, Gremio, Hechizo" },
+    resumen: "Cómo se conectan dos tablas y cómo se escribe eso en JPA. Cada tipo de relación tiene su propia página; empieza aquí con la idea general.",
     render: () => `
-<h2>¿Por qué relacionar entidades?</h2>
-<p>Imagina que cada mago pertenece a un gremio. La forma ingenua es guardar el nombre del gremio como texto dentro de cada mago:</p>
-${D.tabla(["id", "nombre", "fuerza", "gremio"], [
-  ["1", "Merlín", "250", "Gremio del Fénix"],
-  ["2", "Morgana", "180", "Gremio del Fenix"],
-  ["3", "Gandalf", "300", "Gremio del Fénix"]
+<h2>El problema</h2>
+<p>Cada mago pertenece a un gremio. Si guardamos el nombre del gremio como texto dentro de cada mago, pasa esto:</p>
+${D.tabla(["id", "nombre", "gremio"], [
+  ["1", "Merlín", "Gremio del Fénix"],
+  ["2", "Morgana", "Gremio del <strong>Fenix</strong>"],
+  ["3", "Gandalf", "Gremio de la Luna"]
 ])}
-<p>Problemas: el nombre se repite, ya hay un error de escritura (<em>Fenix</em> sin tilde) y si el gremio cambia de nombre hay que actualizar todas las filas. La solución es una <strong>tabla aparte</strong> para los gremios y una <strong>llave foránea (FK)</strong> en la tabla de magos que apunte a ella:</p>
-<figure class="diagrama">
-  <svg viewBox="0 0 720 250" role="img" aria-labelledby="dgr1-t">
-    <title id="dgr1-t">La tabla mago tiene la columna gremio_id que apunta a la tabla gremio. La tabla intermedia mago_hechizo une la tabla mago con la tabla hechizo.</title>
-    <defs><marker id="ptr1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="dg-punta"/></marker></defs>
-    <rect x="10" y="30" width="150" height="100" rx="10" class="dg-caja--turquesa"/>
-    <text x="85" y="56" text-anchor="middle" class="dg-texto dg-texto--claro">gremio</text>
-    <text x="85" y="84" text-anchor="middle" class="dg-texto dg-texto--claro" style="font-weight:400;font-size:12.5px">id (PK)</text>
-    <text x="85" y="104" text-anchor="middle" class="dg-texto dg-texto--claro" style="font-weight:400;font-size:12.5px">nombre</text>
-    <rect x="230" y="30" width="170" height="140" rx="10" class="dg-caja--marino"/>
-    <text x="315" y="56" text-anchor="middle" class="dg-texto dg-texto--claro">mago</text>
-    <text x="315" y="84" text-anchor="middle" class="dg-texto dg-texto--claro" style="font-weight:400;font-size:12.5px">id (PK)</text>
-    <text x="315" y="104" text-anchor="middle" class="dg-texto dg-texto--claro" style="font-weight:400;font-size:12.5px">nombre, fuerza</text>
-    <text x="315" y="130" text-anchor="middle" class="dg-texto dg-texto--claro" style="font-size:12.5px">gremio_id (FK)</text>
-    <rect x="460" y="150" width="150" height="90" rx="10" class="dg-caja"/>
-    <text x="535" y="176" text-anchor="middle" class="dg-texto">mago_hechizo</text>
-    <text x="535" y="202" text-anchor="middle" class="dg-sub">mago_id (FK)</text>
-    <text x="535" y="222" text-anchor="middle" class="dg-sub">hechizo_id (FK)</text>
-    <rect x="560" y="30" width="150" height="100" rx="10" class="dg-caja--turquesa"/>
-    <text x="635" y="56" text-anchor="middle" class="dg-texto dg-texto--claro">hechizo</text>
-    <text x="635" y="84" text-anchor="middle" class="dg-texto dg-texto--claro" style="font-weight:400;font-size:12.5px">id (PK)</text>
-    <text x="635" y="104" text-anchor="middle" class="dg-texto dg-texto--claro" style="font-weight:400;font-size:12.5px">nombre, mana</text>
-    <path d="M228 126H164" class="dg-flecha" marker-end="url(#ptr1)"/>
-    <text x="196" y="150" text-anchor="middle" class="dg-etq">N : 1</text>
-    <path d="M402 150L456 186" class="dg-flecha" marker-start="url(#ptr1)"/>
-    <path d="M612 186L635 134" class="dg-flecha" marker-end="url(#ptr1)"/>
-    <text x="468" y="128" text-anchor="middle" class="dg-etq">N : N</text>
-  </svg>
-  <figcaption>La FK siempre vive en la tabla del lado “muchos”. En una relación muchos a muchos hace falta una tabla intermedia con dos FK.</figcaption>
-</figure>
+<ul>
+  <li>El nombre se repite en muchas filas.</li>
+  <li>Ya hay un error de escritura (<em>Fenix</em> sin tilde): ¿son dos gremios distintos?</li>
+  <li>Si el gremio cambia de nombre, hay que corregir todas las filas.</li>
+</ul>
 
-<h3>Los cuatro tipos de relación</h3>
-${D.tabla(["Relación", "Ejemplo", "Se lee", "Anotación", "Dónde queda la FK"], [
-  ["Muchos a uno (N:1)", "Mago → Gremio", "Muchos magos pertenecen a un gremio", "<code>@ManyToOne</code>", "Columna <code>gremio_id</code> en <code>mago</code>"],
-  ["Uno a muchos (1:N)", "Gremio → Magos", "Un gremio tiene muchos magos", "<code>@OneToMany</code>", "La misma: <code>gremio_id</code> en <code>mago</code>"],
-  ["Muchos a muchos (N:N)", "Mago ↔ Hechizo", "Un mago conoce muchos hechizos y un hechizo lo conocen muchos magos", "<code>@ManyToMany</code>", "Tabla intermedia <code>mago_hechizo</code>"],
-  ["Uno a uno (1:1)", "Mago → Varita", "Cada mago tiene una sola varita", "<code>@OneToOne</code>", "Columna <code>varita_id</code> en <code>mago</code>"]
+<h2>La solución: una llave foránea</h2>
+<p>Los gremios van en <strong>su propia tabla</strong>, y cada mago guarda solo el <strong>número</strong> (id) de su gremio. Esa columna se llama <strong>llave foránea</strong> (FK, <em>foreign key</em>).</p>
+${datosGremioMago()}
+<p>Se lee: Merlín y Morgana están en el gremio 1 (Fénix); Gandalf, en el gremio 2 (Luna). Si el gremio cambia de nombre, se corrige una sola fila.</p>
+
+<h2>Los tipos de relación</h2>
+${D.tabla(["Relación", "Ejemplo", "Se lee", "Página"], [
+  ["<strong>Muchos a uno</strong>", "Mago → Gremio", "Muchos magos pertenecen a un gremio.", "<a href=\"#rel-muchos-a-uno\">Ver</a>"],
+  ["<strong>Uno a muchos</strong>", "Gremio → Magos", "Un gremio tiene muchos magos.", "<a href=\"#rel-uno-a-muchos\">Ver</a>"],
+  ["<strong>Muchos a muchos</strong>", "Mago ↔ Hechizo", "Un mago conoce muchos hechizos, y un hechizo lo conocen muchos magos.", "<a href=\"#rel-muchos-a-muchos\">Ver</a>"]
 ])}
-${D.nota("consejo", "Truco para elegir la anotación", `<p>Léela desde la clase donde la escribes: en <code>Mago</code>, el atributo <code>gremio</code> es “<strong>muchos</strong> (magos) <strong>a uno</strong> (gremio)” → <code>@ManyToOne</code>. La primera palabra es la clase actual; la segunda, el atributo.</p>`)}
+${D.nota("info", "Muchos a uno y uno a muchos son la misma relación", `<p>“Muchos magos → un gremio” y “un gremio → muchos magos” describen lo mismo, visto desde cada lado. Las tablas son idénticas; solo cambia desde qué clase de Java se escribe. Por eso hay una página para cada lado y otra para <a href="#rel-dos-lados">las dos partes juntas</a>.</p>`)}
+${D.nota("consejo", "Truco para elegir la anotación", `<p>Léela desde la clase donde la escribes. En <code>Mago</code>, el atributo <code>gremio</code> es “<strong>muchos</strong> (magos) <strong>a uno</strong> (gremio)” → <code>@ManyToOne</code>. La primera palabra es la clase actual; la segunda, el atributo.</p>`)}
+<p>También existe <strong>uno a uno</strong> (<code>@OneToOne</code>), por ejemplo cada mago con una sola varita. Se escribe igual que muchos a uno; la diferencia es que dos magos no pueden compartir la misma varita.</p>
 
-<h2>Uno a muchos y muchos a uno: las dos partes</h2>
-<p>Muchos a uno y uno a muchos son <strong>la misma relación vista desde cada lado</strong>:</p>
-${D.tabla(["Mirada desde…", "Se lee", "Anotación", "Atributo"], [
-  ["Mago (lado “muchos”)", "Muchos magos pertenecen a <strong>un</strong> gremio", "<code>@ManyToOne</code>", "<code>Gremio gremio</code>"],
-  ["Gremio (lado “uno”)", "Un gremio tiene <strong>muchos</strong> magos", "<code>@OneToMany</code>", "<code>List&lt;Mago&gt; magos</code>"]
-])}
-<p>En la base de datos <strong>siempre</strong> quedan las mismas tablas: la FK <code>gremio_id</code> va en <code>mago</code>, el lado “muchos”.</p>
-${D.codigo({ lenguaje: "sql", titulo: "SQL generado (igual en las tres formas)", completo: `
-create table gremio (id integer not null auto_increment, nombre varchar(255), primary key (id));
-create table mago (id integer not null auto_increment, fuerza float(53) not null,
-                   nombre varchar(255), gremio_id integer, primary key (id));
-alter table mago add constraint FK... foreign key (gremio_id) references gremio (id);` })}
-<p>Lo que cambia en Java es <strong>desde qué clase se puede navegar</strong>. Hay tres formas de escribirla. En cada una se muestran las dos clases y lo que devuelve la API desde cada lado.</p>
-
-<h3>Forma 1: muchos a uno (solo en Mago)</h3>
-<p>Es la más común y la más sencilla. El mago conoce su gremio; el gremio no sabe nada de sus magos.</p>
-${lados("Gremio.java (lado uno)", D.codigo({ archivo: "model/Gremio.java", completo: GREMIO }),
-        "Mago.java (lado muchos)", D.codigo({ archivo: "model/Mago.java", completo: MAGO_N1, prueba: MAGO_N1_P }))}
-${D.pestanas([
-  { titulo: "GET /api/mago/1", html: D.codigo({ lenguaje: "json", titulo: "Respuesta", completo: JSON_MAGO_CON_GREMIO }) },
-  { titulo: "GET /api/gremio/1", html: D.codigo({ lenguaje: "json", titulo: "Respuesta", completo: JSON_GREMIO_SOLO }) }
-])}
-${D.tabla(["Anotación", "Qué indica"], [
-  ["<code>@ManyToOne</code>", "Muchos objetos de esta clase (Mago) apuntan a un objeto de la otra (Gremio)."],
-  ["<code>@JoinColumn(name = \"gremio_id\")</code>", "Nombre de la columna FK. Es opcional: sin ella, JPA usa igualmente <code>gremio_id</code> (atributo + <code>_id</code>)."]
-])}
-
-<h3>Forma 2: uno a muchos (solo en Gremio)</h3>
-<p>La relación se declara al revés: el gremio tiene la lista de sus magos y el mago no tiene atributo <code>gremio</code>.</p>
-${lados("Gremio.java (lado uno)", D.codigo({ archivo: "model/Gremio.java", completo: GREMIO_1N, prueba: GREMIO_1N_P }),
-        "Mago.java (lado muchos)", D.codigo({ archivo: "model/Mago.java", completo: MAGO_SOLO }))}
-${D.pestanas([
-  { titulo: "GET /api/mago/1", html: D.codigo({ lenguaje: "json", titulo: "Respuesta", completo: JSON_MAGO_SOLO }) },
-  { titulo: "GET /api/gremio/1", html: D.codigo({ lenguaje: "json", titulo: "Respuesta", completo: JSON_GREMIO_CON_MAGOS }) }
-])}
-${D.nota("cuidado", "No olvides @JoinColumn en @OneToMany", `<p>Si escribes <code>@OneToMany</code> sin <code>@JoinColumn</code>, JPA no pone la FK en <code>mago</code>: crea una <strong>tabla intermedia</strong> <code>gremio_magos</code>, como si fuera muchos a muchos. Casi nunca es lo que se quiere.</p>`)}
-${D.nota("info", "¿Cómo se asigna un mago al gremio en esta forma?", `<p>Desde el gremio, porque es el único lado que conoce la relación: <code>PUT /api/gremio/1</code> con <code>{"nombre": "Gremio del Fénix", "magos": [{"id": 1}, {"id": 2}]}</code>. Al guardar el gremio, Hibernate actualiza <code>gremio_id</code> en esos magos.</p>`)}
-
-<h3>Forma 3: las dos partes (bidireccional)</h3>
-<p>Se declaran los dos lados para navegar en ambos sentidos: <code>mago.getGremio()</code> y <code>gremio.getMagos()</code>. Uno de ellos es el <strong>dueño</strong> de la relación: el que tiene la FK, es decir, <code>Mago</code>. El otro solo la “refleja” con <code>mappedBy</code>.</p>
-${lados("Gremio.java (lado uno)", D.codigo({ archivo: "model/Gremio.java", completo: GREMIO_BI, prueba: GREMIO_BI_P }),
-        "Mago.java (lado muchos, dueño)", D.codigo({ archivo: "model/Mago.java", completo: MAGO_BI_FULL, prueba: MAGO_BI_FULL_P }))}
-${D.pestanas([
-  { titulo: "GET /api/mago/1", html: D.codigo({ lenguaje: "json", titulo: "Respuesta", completo: JSON_MAGO_CON_GREMIO }) },
-  { titulo: "GET /api/gremio/1", html: D.codigo({ lenguaje: "json", titulo: "Respuesta", completo: JSON_GREMIO_CON_MAGOS }) }
-])}
-${D.tabla(["Pieza", "Para qué"], [
-  ["<code>mappedBy = \"gremio\"</code>", "Dice que la FK la maneja el atributo <code>gremio</code> de <code>Mago</code>. Sin esto, JPA crearía una segunda relación (y una tabla intermedia)."],
-  ["<code>@JsonIgnoreProperties</code> en los dos lados", "Corta el ciclo al convertir a JSON: el mago muestra su gremio sin la lista, y el gremio muestra sus magos sin repetir el gremio."],
-  ["<code>@Getter @Setter</code> en Gremio", "<code>@Data</code> genera <code>toString</code> y <code>hashCode</code> que recorren la lista; con los dos lados relacionados se llaman entre sí sin fin."]
-])}
-${D.nota("cuidado", "Dos errores típicos de la forma bidireccional", `<p><strong>JSON infinito</strong> (<code>Infinite recursion (StackOverflowError)</code> o un JSON gigante que se repite): falta <code>@JsonIgnoreProperties</code>.<br><strong>StackOverflowError</strong> al imprimir o depurar: <code>@Data</code> en los dos lados. Cambia el lado de la lista a <code>@Getter @Setter</code>.</p>`)}
-${D.nota("info", "¿Quién guarda la relación?", `<p>Solo el dueño (Mago). Para asignar un mago a un gremio se envía el mago con <code>"gremio": {"id": 1}</code>. Agregar el mago a la lista del gremio y guardar el gremio <strong>no</strong> cambia la FK, porque ese lado tiene <code>mappedBy</code>.</p>`)}
-
-<h3>Comparación de las tres formas</h3>
-${D.tabla(["", "Forma 1: <code>@ManyToOne</code>", "Forma 2: <code>@OneToMany</code>", "Forma 3: bidireccional"], [
-  ["Anotación en Mago", "<code>@ManyToOne</code>", "Ninguna", "<code>@ManyToOne</code>"],
-  ["Anotación en Gremio", "Ninguna", "<code>@OneToMany</code> + <code>@JoinColumn</code>", "<code>@OneToMany(mappedBy = \"gremio\")</code>"],
-  ["<code>mago.getGremio()</code>", "Sí", "No", "Sí"],
-  ["<code>gremio.getMagos()</code>", "No", "Sí", "Sí"],
-  ["Se asigna el gremio desde…", "El mago", "El gremio", "El mago (dueño)"],
-  ["Tablas en la BD", "Iguales", "Iguales", "Iguales"]
-])}
-${D.nota("consejo", "¿Cuál usar?", `<p>Empieza por la <strong>forma 1</strong>: es la que menos problemas da. Pasa a la <strong>forma 3</strong> solo cuando de verdad necesites ver los magos desde el gremio.</p>`)}
-
-<h2>Taller: Mago y Gremio paso a paso</h2>
-<p>Usaremos la <strong>forma 3</strong> para poder consultar desde los dos lados.</p>
-
-<h3>Paso 1: las entidades</h3>
-<p>Crea <code>Gremio</code> y agrega el atributo <code>gremio</code> a <code>Mago</code>, como en la forma 3.</p>
-
-<h3>Paso 2: el CRUD de Gremio</h3>
-<p>Gremio necesita sus tres capas, igual que Mago: <code>GremioRepository</code>, <code>GremioService</code> y <code>GremioController</code> en <code>/api/gremio</code>. Copia las del <a href="#mago-completo">ejercicio de Magos</a> y cambia <code>Mago</code> por <code>Gremio</code>.</p>
-
-<h3>Paso 3: no olvidar el gremio al editar el mago</h3>
-<p>El método <code>editar</code> del servicio copia campo por campo. Si no agregas el gremio, un <code>PUT</code> nunca lo cambiará:</p>
-${D.codigo({ archivo: "service/MagoService.java", completo: EDITAR })}
-
-<h3>Paso 4: probar desde los dos lados</h3>
-<p>Primero se crea el gremio y después los magos, indicando <strong>solo el id</strong> del gremio al que pertenecen:</p>
-${D.pestanas([
-  { titulo: "1. Crear gremio", html: D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: curlJson("POST", "/api/gremio", '{"nombre": "Gremio del Fénix"}') + "\n# 201 con id 1" }) },
-  { titulo: "2. Crear magos", html: D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: curlJson("POST", "/api/mago", '{"nombre": "Merlín", "fuerza": 250, "gremio": {"id": 1}}') + "\n\n" + curlJson("POST", "/api/mago", '{"nombre": "Morgana", "fuerza": 180, "gremio": {"id": 1}}') + "\n# 201 cada uno" }) },
-  { titulo: "3. Desde el mago", html: D.codigo({ lenguaje: "json", titulo: "Respuesta de GET /api/mago/1", completo: JSON_MAGO_CON_GREMIO }) },
-  { titulo: "4. Desde el gremio", html: D.codigo({ lenguaje: "json", titulo: "Respuesta de GET /api/gremio/1", completo: JSON_GREMIO_CON_MAGOS }) }
-])}
-${D.nota("info", "¿Por qué el POST devuelve el gremio con nombre null?", `<p>En la respuesta del <code>POST</code> el gremio aparece como <code>{"id": 1, "nombre": null}</code>: es el mismo objeto que enviaste, que solo traía el id. En la base quedó bien guardado (<code>gremio_id = 1</code>), y un <code>GET</code> posterior lo muestra completo.</p>`)}
-${D.nota("cuidado", "El gremio debe existir", `<p>Si envías <code>"gremio": {"id": 99}</code> y ese gremio no existe, la base rechaza el <code>INSERT</code> por la llave foránea y la API responde con error 500. Más adelante, en el tema de manejo de errores, devolveremos un mensaje claro.</p>`)}
-
-<h2>Relación muchos a muchos: Mago ↔ Hechizo</h2>
-<p>Un mago conoce varios hechizos y un mismo hechizo lo conocen varios magos. Aquí ninguna de las dos tablas puede guardar la FK, así que JPA crea una <strong>tabla intermedia</strong>.</p>
-${D.pestanas([
-  { titulo: "Hechizo.java", html: D.codigo({ archivo: "model/Hechizo.java", completo: HECHIZO }) },
-  { titulo: "Mago.java (atributo hechizos)", html: D.codigo({ archivo: "model/Mago.java", completo: MAGO_NN, prueba: MAGO_NN_P }) }
-])}
-<p>Tabla que se genera:</p>
-${D.tabla(["mago_id", "hechizo_id"], [["1", "1"], ["1", "2"], ["2", "1"]])}
-<p>Se lee: Merlín (1) conoce los hechizos 1 y 2; Morgana (2) conoce el hechizo 1. Para asignar hechizos al crear un mago, se envían sus ids en una lista:</p>
-${D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: curlJson("POST", "/api/mago", '{"nombre": "Merlín", "fuerza": 250, "gremio": {"id": 1}, "hechizos": [{"id": 1}, {"id": 2}]}') })}
-${D.nota("consejo", "@JoinTable es opcional", `<p>Sin <code>@JoinTable</code>, JPA crea la tabla con nombres automáticos (<code>mago_hechizos</code>, con columnas <code>mago_id</code> y <code>hechizos_id</code>). Escribirla deja los nombres claros y es más fácil de leer en el gestor.</p>`)}
-
-<h2>Relación uno a uno: Mago → Varita</h2>
-<p>Cada mago tiene una sola varita y cada varita pertenece a un solo mago. Se escribe igual que muchos a uno, cambiando la anotación:</p>
-${D.pestanas([
-  { titulo: "Varita.java", html: D.codigo({ archivo: "model/Varita.java", completo: VARITA }) },
-  { titulo: "Mago.java (atributo varita)", html: D.codigo({ archivo: "model/Mago.java", completo: MAGO_11 }) }
-])}
-<p>La diferencia con <code>@ManyToOne</code> es que la columna <code>varita_id</code> se crea como <strong>única</strong>: dos magos no pueden tener la misma varita.</p>
-
-<h2>Consultas con datos relacionados</h2>
-<p>Spring Data permite consultar atravesando las relaciones con solo nombrar el método: <code>findBy</code> + atributo de relación + atributo de la otra clase. Hibernate escribe el <code>JOIN</code> por ti.</p>
-${D.codigo({ archivo: "repository/MagoRepository.java", completo: REPO_CONSULTAS, prueba: REPO_CONSULTAS_P })}
-${D.tabla(["Método", "Se arma como", "Ejemplo de uso"], [
-  ["<code>findByGremioId</code>", "<code>gremio</code> + <code>.id</code>", "Magos del gremio 1"],
-  ["<code>findByGremioNombre</code>", "<code>gremio</code> + <code>.nombre</code>", "Magos del “Gremio del Fénix”"],
-  ["<code>findByHechizosNombre</code>", "<code>hechizos</code> + <code>.nombre</code>", "Magos que conocen “Bola de fuego”"]
-])}
-<p>Y se expone como cualquier otra ruta:</p>
-${D.pestanas([
-  { titulo: "Servicio", html: D.codigo({ archivo: "service/MagoService.java", completo: SERV_CONSULTA }) },
-  { titulo: "Controlador", html: D.codigo({ archivo: "controller/MagoController.java", completo: CTRL_CONSULTA }) },
-  { titulo: "Petición", html: D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: `curl -i ${URL()}/api/mago/gremio/1\n# 200 con la lista de magos del gremio 1` }) }
-])}
-
-<h2>Resumen</h2>
-${D.tabla(["Quiero…", "En la clase…", "Escribo…"], [
-  ["Que cada mago tenga un gremio", "Mago", "<code>@ManyToOne</code> + <code>@JoinColumn</code> → <code>Gremio gremio</code>"],
-  ["Ver los magos desde el gremio", "Gremio", "<code>@OneToMany(mappedBy = \"gremio\")</code> → <code>List&lt;Mago&gt; magos</code>"],
-  ["Que un mago tenga varios hechizos compartidos", "Mago", "<code>@ManyToMany</code> + <code>@JoinTable</code> → <code>List&lt;Hechizo&gt; hechizos</code>"],
-  ["Que cada mago tenga una varita propia", "Mago", "<code>@OneToOne</code> + <code>@JoinColumn</code> → <code>Varita varita</code>"]
+<h2>Orden recomendado</h2>
+${D.enlaces([
+  { id: "rel-muchos-a-uno", titulo: "1. Muchos a uno", desc: "Mago → Gremio con @ManyToOne. La más común." },
+  { id: "rel-uno-a-muchos", titulo: "2. Uno a muchos", desc: "Gremio → Magos con @OneToMany." },
+  { id: "rel-dos-lados", titulo: "3. Las dos partes juntas", desc: "Ver la relación desde el mago y desde el gremio." },
+  { id: "rel-muchos-a-muchos", titulo: "4. Muchos a muchos", desc: "Mago ↔ Hechizo con una tabla intermedia." },
+  { id: "rel-consultas", titulo: "5. Consultas con relaciones", desc: "Buscar magos por su gremio o por sus hechizos." }
 ])}
 
 <h2>Autoevaluación</h2>
 ${D.autoevaluacion([
-  { p: "En una relación entre Mago y Gremio, ¿en qué tabla queda la llave foránea y por qué?", r: "<p>En <code>mago</code>, porque es el lado “muchos”: cada fila de mago guarda a qué gremio pertenece. Un gremio no podría guardar en una sola columna a todos sus magos.</p>" },
-  { p: "Escribes <code>@OneToMany</code> en Gremio sin <code>@JoinColumn</code>. ¿Qué tabla aparece en la base?", r: "<p>Una tabla intermedia <code>gremio_magos</code> (<code>gremio_id</code>, <code>magos_id</code>), en lugar de la columna <code>gremio_id</code> en <code>mago</code>.</p>" },
-  { p: "¿Qué JSON envías para crear un mago que pertenece al gremio 2?", r: "<p><code>{\"nombre\": \"Morgana\", \"fuerza\": 180, \"gremio\": {\"id\": 2}}</code>. Basta con el id del gremio.</p>" },
-  { p: "Haces la relación bidireccional y <code>GET /api/gremio</code> devuelve un error de recursión infinita. ¿Qué falta?", r: "<p><code>@JsonIgnoreProperties</code> para cortar el ciclo: en la lista de magos del gremio, ignorar el atributo <code>gremio</code> (y en el gremio de cada mago, ignorar <code>magos</code>).</p>" },
-  { p: "¿Por qué Mago y Hechizo necesitan una tabla intermedia?", r: "<p>Porque es muchos a muchos: un mago tiene varios hechizos y un hechizo tiene varios magos. Ninguna de las dos tablas puede guardar una sola FK; la tabla <code>mago_hechizo</code> guarda cada par.</p>" },
-  { p: "¿Qué método de repositorio devuelve los magos que conocen un hechizo por su nombre?", r: "<p><code>List&lt;Mago&gt; findByHechizosNombre(String nombre);</code></p>" }
+  { p: "¿Qué guarda la columna <code>gremio_id</code> de la tabla <code>mago</code>?", r: "<p>El id del gremio al que pertenece cada mago. Es la llave foránea que une las dos tablas.</p>" },
+  { p: "En una relación Mago–Gremio, ¿en qué tabla va la llave foránea?", r: "<p>En <code>mago</code>, el lado “muchos”. Cada mago tiene un solo gremio, así que cabe en una columna; un gremio tiene muchos magos y no cabrían en una sola columna.</p>" }
+])}
+`
+  });
+
+  /* =====================================================================
+     PÁGINA 2: MUCHOS A UNO
+     ===================================================================== */
+  Docs.registrar("rel-muchos-a-uno", {
+    titulo: "Muchos a uno: Mago → Gremio",
+    resumen: "Muchos magos pertenecen a un gremio. Se escribe solo en la clase Mago con @ManyToOne. Es la relación más común y la más sencilla.",
+    capa: "model",
+    capaTextos: { modelo: "Mago y Gremio" },
+    render: () => `
+<h2>La idea</h2>
+<p>Cada mago sabe a qué gremio pertenece. El gremio no tiene la lista de sus magos.</p>
+${datosGremioMago()}
+
+<h2>Paso 1: crear la entidad Gremio</h2>
+<p>Una entidad normal, igual que <code>Mago</code>. No tiene nada de la relación.</p>
+${D.codigo({ archivo: "model/Gremio.java", completo: GREMIO })}
+
+<h2>Paso 2: agregar el gremio a Mago</h2>
+<p>Solo se agregan <strong>tres líneas</strong> al final de la clase:</p>
+${D.codigo({ archivo: "model/Mago.java", completo: MAGO_N1, prueba: MAGO_N1_P })}
+${D.tabla(["Línea", "Qué significa"], [
+  ["<code>@ManyToOne</code>", "Muchos magos → un gremio."],
+  ["<code>@JoinColumn(name = \"gremio_id\")</code>", "La columna de la tabla <code>mago</code> que guarda el id del gremio."],
+  ["<code>private Gremio gremio;</code>", "El atributo es un <code>Gremio</code> completo, no un número. JPA se encarga de convertirlo en <code>gremio_id</code>."]
+])}
+
+<h2>Paso 3: las capas de Gremio</h2>
+<p>Para crear gremios desde Postman, Gremio necesita su repositorio, servicio y controlador, igual que Mago:</p>
+${D.pestanas([
+  { titulo: "Repositorio", html: D.codigo({ archivo: "repository/GremioRepository.java", completo: GREMIO_REPO }) },
+  { titulo: "Servicio", html: D.codigo({ archivo: "service/GremioService.java", completo: GREMIO_SERV }) },
+  { titulo: "Controlador", html: D.codigo({ archivo: "controller/GremioController.java", completo: GREMIO_CTRL }) }
+])}
+
+<h2>Paso 4: actualizar editar en MagoService</h2>
+<p>El método <code>editar</code> copia campo por campo. Hay que agregar el gremio; si no, un <code>PUT</code> nunca lo cambiará:</p>
+${D.codigo({ archivo: "service/MagoService.java", completo: EDITAR_GREMIO })}
+
+<h2>Paso 5: probar</h2>
+${D.pasos([
+  "Crea un gremio:<br>" + D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: post("/api/gremio", '{"nombre": "Gremio del Fénix"}') }),
+  "Crea un mago indicando <strong>solo el id</strong> de su gremio:<br>" + D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: post("/api/mago", '{"nombre": "Merlín", "fuerza": 250, "gremio": {"id": 1}}') }),
+  "Consulta el mago: trae su gremio completo.<br>" + D.codigo({ lenguaje: "json", titulo: "GET /api/mago/1", completo: J_MAGO_GREMIO }),
+  "Consulta el gremio: <strong>no</strong> muestra magos, porque Gremio no conoce la relación.<br>" + D.codigo({ lenguaje: "json", titulo: "GET /api/gremio/1", completo: J_GREMIO })
+])}
+${D.nota("info", "¿Por qué el POST devuelve el gremio con nombre null?", `<p>La respuesta del <code>POST</code> devuelve el mismo objeto que enviaste, que solo traía el id del gremio. En la base quedó bien guardado (<code>gremio_id = 1</code>) y un <code>GET</code> lo muestra completo.</p>`)}
+${D.nota("cuidado", "El gremio debe existir", `<p>Si envías <code>"gremio": {"id": 99}</code> y ese gremio no existe, la base rechaza el mago y la API responde con error 500.</p>`)}
+
+<h2>Autoevaluación</h2>
+${D.autoevaluacion([
+  { p: "¿Qué JSON envías para crear un mago del gremio 2?", r: "<p><code>{\"nombre\": \"Morgana\", \"fuerza\": 180, \"gremio\": {\"id\": 2}}</code></p>" },
+  { p: "¿Por qué <code>GET /api/gremio/1</code> no muestra los magos?", r: "<p>Porque la relación solo está escrita en <code>Mago</code>. Para verlos desde el gremio hay que agregar el otro lado: <a href=\"#rel-dos-lados\">las dos partes juntas</a>.</p>" }
+])}
+`
+  });
+
+  /* =====================================================================
+     PÁGINA 3: UNO A MUCHOS
+     ===================================================================== */
+  Docs.registrar("rel-uno-a-muchos", {
+    titulo: "Uno a muchos: Gremio → Magos",
+    resumen: "La misma relación, escrita desde el otro lado: un gremio tiene muchos magos. Se escribe solo en la clase Gremio con @OneToMany.",
+    capa: "model",
+    capaTextos: { modelo: "Gremio y Mago" },
+    render: () => `
+<h2>La idea</h2>
+<p>Ahora es el gremio el que tiene la lista de sus magos. El mago no sabe a qué gremio pertenece. Las tablas en la base son <strong>las mismas</strong> que en muchos a uno:</p>
+${datosGremioMago()}
+
+<h2>Paso 1: la lista de magos en Gremio</h2>
+${D.codigo({ archivo: "model/Gremio.java", completo: GREMIO_1N, prueba: GREMIO_1N_P })}
+${D.tabla(["Línea", "Qué significa"], [
+  ["<code>@OneToMany</code>", "Un gremio → muchos magos."],
+  ["<code>@JoinColumn(name = \"gremio_id\")</code>", "La FK va en la tabla <code>mago</code>, en la columna <code>gremio_id</code>."],
+  ["<code>private List&lt;Mago&gt; magos;</code>", "Como son muchos, el atributo es una lista."]
+])}
+${D.nota("cuidado", "No olvides @JoinColumn", `<p>Sin <code>@JoinColumn</code>, JPA no pone la FK en <code>mago</code>: crea una tabla extra <code>gremio_magos</code>, como si fuera muchos a muchos.</p>`)}
+
+<h2>Paso 2: Mago queda sin relación</h2>
+${D.codigo({ archivo: "model/Mago.java", completo: MAGO_SOLO })}
+
+<h2>Paso 3: probar</h2>
+<p>Usa las capas de Gremio de la <a href="#rel-muchos-a-uno">página anterior</a> (repositorio, servicio y controlador).</p>
+${D.pasos([
+  "Crea dos magos <strong>sin</strong> gremio, como en el ejercicio (<code>POST /api/mago</code>).",
+  "Crea un gremio que ya incluya a esos magos por su id:<br>" + D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: post("/api/gremio", '{"nombre": "Gremio del Fénix", "magos": [{"id": 1}, {"id": 2}]}') }),
+  "Consulta el gremio: trae la lista de sus magos.<br>" + D.codigo({ lenguaje: "json", titulo: "GET /api/gremio/1", completo: J_GREMIO_MAGOS }),
+  "Consulta un mago: <strong>no</strong> muestra el gremio, porque Mago no conoce la relación.<br>" + D.codigo({ lenguaje: "json", titulo: "GET /api/mago/1", completo: J_MAGO })
+])}
+${D.nota("info", "Aquí la relación se guarda desde el gremio", `<p>Como solo Gremio conoce la relación, los magos se asignan enviando el gremio con su lista. Hibernate escribe <code>gremio_id</code> en cada mago de la lista.</p>`)}
+
+<h2>Muchos a uno frente a uno a muchos</h2>
+${D.tabla(["", "Muchos a uno", "Uno a muchos"], [
+  ["Se escribe en", "Mago", "Gremio"],
+  ["Anotación", "<code>@ManyToOne</code>", "<code>@OneToMany</code>"],
+  ["Atributo", "<code>Gremio gremio</code>", "<code>List&lt;Mago&gt; magos</code>"],
+  ["Se puede hacer", "<code>mago.getGremio()</code>", "<code>gremio.getMagos()</code>"],
+  ["Tablas en la base", "Iguales", "Iguales"]
+])}
+
+<h2>Autoevaluación</h2>
+${D.autoevaluacion([
+  { p: "Escribes <code>@OneToMany</code> sin <code>@JoinColumn</code>. ¿Qué tabla aparece en la base?", r: "<p>Una tabla extra <code>gremio_magos</code> (<code>gremio_id</code>, <code>magos_id</code>), en lugar de la columna <code>gremio_id</code> en <code>mago</code>.</p>" },
+  { p: "¿Por qué el atributo es <code>List&lt;Mago&gt;</code> y no <code>Mago</code>?", r: "<p>Porque un gremio tiene muchos magos.</p>" }
+])}
+`
+  });
+
+  /* =====================================================================
+     PÁGINA 4: LAS DOS PARTES JUNTAS
+     ===================================================================== */
+  Docs.registrar("rel-dos-lados", {
+    titulo: "Las dos partes juntas: Mago ↔ Gremio",
+    resumen: "Se escriben los dos lados para ver la relación desde el mago y desde el gremio. Se llama relación bidireccional.",
+    capa: "model",
+    capaTextos: { modelo: "Mago y Gremio" },
+    render: () => `
+<h2>La idea</h2>
+<p>Juntamos las dos páginas anteriores: el mago tiene su gremio y el gremio tiene su lista de magos. Las tablas siguen siendo las mismas.</p>
+${D.tabla(["Lado", "Anotación", "Atributo", "Papel"], [
+  ["Mago (muchos)", "<code>@ManyToOne</code>", "<code>Gremio gremio</code>", "<strong>Dueño</strong>: tiene la FK <code>gremio_id</code>."],
+  ["Gremio (uno)", "<code>@OneToMany(mappedBy = \"gremio\")</code>", "<code>List&lt;Mago&gt; magos</code>", "Solo refleja la relación; no guarda nada."]
+])}
+
+<h2>Lado muchos: Mago</h2>
+<p>Igual que en <a href="#rel-muchos-a-uno">muchos a uno</a>, más una línea para el JSON:</p>
+${D.codigo({ archivo: "model/Mago.java", completo: MAGO_2L, prueba: MAGO_2L_P })}
+
+<h2>Lado uno: Gremio</h2>
+${D.codigo({ archivo: "model/Gremio.java", completo: GREMIO_2L, prueba: GREMIO_2L_P })}
+
+<h2>Las tres piezas nuevas</h2>
+${D.tabla(["Pieza", "Dónde", "Para qué"], [
+  ["<code>mappedBy = \"gremio\"</code>", "Gremio", "Dice: “la FK ya la maneja el atributo <code>gremio</code> de Mago”. Sin esto, JPA crearía otra relación aparte."],
+  ["<code>@JsonIgnoreProperties</code>", "En los dos lados", "Evita un JSON infinito: el mago muestra su gremio, el gremio muestra sus magos… y así sin fin. Le dice a Jackson qué atributo no repetir."],
+  ["<code>@Getter @Setter</code>", "Gremio", "En lugar de <code>@Data</code>. Con <code>@Data</code> en los dos lados, <code>toString</code> se llama de un lado a otro sin fin (<code>StackOverflowError</code>)."]
+])}
+
+<h2>Probar desde los dos lados</h2>
+${D.pasos([
+  "Crea el gremio:<br>" + D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: post("/api/gremio", '{"nombre": "Gremio del Fénix"}') }),
+  "Crea los magos con su gremio. Se asigna desde el mago, porque es el dueño:<br>" + D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: post("/api/mago", '{"nombre": "Merlín", "fuerza": 250, "gremio": {"id": 1}}') + "\n\n" + post("/api/mago", '{"nombre": "Morgana", "fuerza": 180, "gremio": {"id": 1}}') }),
+  "Desde el mago:<br>" + D.codigo({ lenguaje: "json", titulo: "GET /api/mago/1", completo: J_MAGO_GREMIO }),
+  "Desde el gremio:<br>" + D.codigo({ lenguaje: "json", titulo: "GET /api/gremio/1", completo: J_GREMIO_MAGOS })
+])}
+${D.nota("cuidado", "La relación se guarda solo desde Mago", `<p>Agregar un mago a la lista del gremio y guardar el gremio <strong>no</strong> cambia nada en la base, porque ese lado tiene <code>mappedBy</code>. Para cambiar el gremio de un mago, edita el mago.</p>`)}
+
+<h2>¿Cuál de las tres formas usar?</h2>
+${D.tabla(["Forma", "<code>mago.getGremio()</code>", "<code>gremio.getMagos()</code>", "Dificultad"], [
+  ["<a href=\"#rel-muchos-a-uno\">Muchos a uno</a>", "Sí", "No", "Baja"],
+  ["<a href=\"#rel-uno-a-muchos\">Uno a muchos</a>", "No", "Sí", "Baja"],
+  ["Las dos partes", "Sí", "Sí", "Media"]
+])}
+<p>Empieza por <strong>muchos a uno</strong>. Usa las dos partes solo cuando de verdad necesites ver los magos desde el gremio.</p>
+
+<h2>Autoevaluación</h2>
+${D.autoevaluacion([
+  { p: "¿Qué indica <code>mappedBy = \"gremio\"</code>?", r: "<p>Que la FK la maneja el atributo <code>gremio</code> de la clase Mago. Gremio solo refleja la relación.</p>" },
+  { p: "<code>GET /api/gremio/1</code> devuelve un error de recursión infinita. ¿Qué falta?", r: "<p><code>@JsonIgnoreProperties</code> en los dos lados, para que Jackson no repita el gremio dentro de cada mago ni los magos dentro del gremio.</p>" }
+])}
+`
+  });
+
+  /* =====================================================================
+     PÁGINA 5: MUCHOS A MUCHOS
+     ===================================================================== */
+  Docs.registrar("rel-muchos-a-muchos", {
+    titulo: "Muchos a muchos: Mago ↔ Hechizo",
+    resumen: "Un mago conoce muchos hechizos y un hechizo lo conocen muchos magos. Se necesita una tabla intermedia, que JPA crea con @ManyToMany.",
+    capa: "model",
+    capaTextos: { modelo: "Mago y Hechizo" },
+    render: () => `
+<h2>La idea</h2>
+<p>Aquí ninguna de las dos tablas puede guardar la FK: un mago tendría que guardar varios hechizos y un hechizo, varios magos. La solución es una <strong>tabla intermedia</strong> que guarda cada pareja:</p>
+<div class="dos-tablas">
+  <div><p class="tabla-titulo">Tabla <code>mago</code></p>${D.tabla(["id", "nombre"], [["1", "Merlín"], ["2", "Morgana"]])}</div>
+  <div><p class="tabla-titulo">Tabla <code>hechizo</code></p>${D.tabla(["id", "nombre"], [["1", "Bola de fuego"], ["2", "Escudo"]])}</div>
+</div>
+<p class="tabla-titulo">Tabla intermedia <code>mago_hechizo</code></p>
+${D.tabla(["mago_id", "hechizo_id", "Se lee"], [
+  ["1", "1", "Merlín conoce Bola de fuego"],
+  ["1", "2", "Merlín conoce Escudo"],
+  ["2", "1", "Morgana conoce Bola de fuego"]
+])}
+
+<h2>Paso 1: crear la entidad Hechizo</h2>
+${D.codigo({ archivo: "model/Hechizo.java", completo: HECHIZO })}
+<p>Crea también sus capas (<code>HechizoRepository</code>, <code>HechizoService</code>, <code>HechizoController</code> en <code>/api/hechizo</code>) copiando las de Gremio y cambiando el nombre.</p>
+
+<h2>Paso 2: agregar los hechizos a Mago</h2>
+${D.codigo({ archivo: "model/Mago.java", completo: MAGO_NN, prueba: MAGO_NN_P })}
+${D.tabla(["Línea", "Qué significa"], [
+  ["<code>@ManyToMany</code>", "Muchos magos ↔ muchos hechizos."],
+  ["<code>@JoinTable(name = \"mago_hechizo\")</code>", "Nombre de la tabla intermedia."],
+  ["<code>joinColumns = @JoinColumn(name = \"mago_id\")</code>", "Columna que apunta a <strong>esta</strong> clase (Mago)."],
+  ["<code>inverseJoinColumns = @JoinColumn(name = \"hechizo_id\")</code>", "Columna que apunta a la <strong>otra</strong> clase (Hechizo)."],
+  ["<code>private List&lt;Hechizo&gt; hechizos;</code>", "Como son muchos, una lista."]
+])}
+${D.nota("consejo", "@JoinTable es opcional", `<p>Sin <code>@JoinTable</code>, JPA crea la tabla con nombres automáticos (<code>mago_hechizos</code>, con <code>mago_id</code> y <code>hechizos_id</code>). Escribirla deja los nombres claros.</p>`)}
+
+<h2>Paso 3: actualizar editar en MagoService</h2>
+<p>Agrega esta línea dentro del <code>map</code> del método <code>editar</code>, junto a las demás:</p>
+${D.codigo({ archivo: "service/MagoService.java", completo: EDITAR_HECHIZOS })}
+
+<h2>Paso 4: probar</h2>
+${D.pasos([
+  "Crea dos hechizos:<br>" + D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: post("/api/hechizo", '{"nombre": "Bola de fuego"}') + "\n\n" + post("/api/hechizo", '{"nombre": "Escudo"}') }),
+  "Crea un mago con la lista de ids de sus hechizos:<br>" + D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: post("/api/mago", '{"nombre": "Merlín", "fuerza": 250, "hechizos": [{"id": 1}, {"id": 2}]}') }),
+  "Consulta el mago:<br>" + D.codigo({ lenguaje: "json", titulo: "GET /api/mago/1", completo: J_MAGO_HECHIZOS }),
+  "Para quitarle un hechizo, edita el mago enviando la lista <strong>completa</strong> que debe quedar:<br>" + D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: put("/api/mago/1", '{"nombre": "Merlín", "fuerza": 250, "hechizos": [{"id": 1}]}') })
+])}
+${D.nota("info", "Mira la tabla intermedia", `<p>En el gestor de base de datos ejecuta <code>SELECT * FROM mago_hechizo;</code> después de cada paso. Verás aparecer y desaparecer las parejas.</p>`)}
+
+<h2>Autoevaluación</h2>
+${D.autoevaluacion([
+  { p: "¿Por qué Mago y Hechizo necesitan una tabla intermedia?", r: "<p>Porque un mago tiene varios hechizos y un hechizo tiene varios magos. Ninguna tabla puede guardarlo en una sola columna; la tabla <code>mago_hechizo</code> guarda cada pareja.</p>" },
+  { p: "¿Qué JSON envías para crear a Morgana con el hechizo 2?", r: "<p><code>{\"nombre\": \"Morgana\", \"fuerza\": 180, \"hechizos\": [{\"id\": 2}]}</code></p>" }
+])}
+`
+  });
+
+  /* =====================================================================
+     PÁGINA 6: CONSULTAS
+     ===================================================================== */
+  Docs.registrar("rel-consultas", {
+    titulo: "Consultas con relaciones",
+    resumen: "Buscar magos por los datos de su gremio o de sus hechizos, solo con el nombre del método en el repositorio.",
+    capa: "repository",
+    capaTextos: { modelo: "Mago" },
+    render: () => `
+<h2>La idea</h2>
+<p>Spring Data arma la consulta a partir del <strong>nombre del método</strong>. Para atravesar una relación se escribe el atributo de la relación y luego el atributo de la otra clase:</p>
+${D.tabla(["Método", "Se arma como", "Busca"], [
+  ["<code>findByGremioId</code>", "<code>gremio</code> + <code>Id</code>", "Magos del gremio con ese id"],
+  ["<code>findByGremioNombre</code>", "<code>gremio</code> + <code>Nombre</code>", "Magos del gremio con ese nombre"],
+  ["<code>findByHechizosNombre</code>", "<code>hechizos</code> + <code>Nombre</code>", "Magos que conocen ese hechizo"]
+])}
+
+<h2>Paso 1: el repositorio</h2>
+${D.codigo({ archivo: "repository/MagoRepository.java", completo: REPO_CONSULTAS, prueba: REPO_CONSULTAS_P })}
+
+<h2>Paso 2: servicio y controlador</h2>
+${D.pestanas([
+  { titulo: "Servicio", html: D.codigo({ archivo: "service/MagoService.java", completo: SERV_CONSULTA }) },
+  { titulo: "Controlador", html: D.codigo({ archivo: "controller/MagoController.java", completo: CTRL_CONSULTA }) }
+])}
+
+<h2>Paso 3: probar</h2>
+${D.codigo({ lenguaje: "bash", titulo: "Terminal (curl)", completo: `curl ${URL()}/api/mago/gremio/1\n# Lista de magos del gremio 1` })}
+
+<h2>Autoevaluación</h2>
+${D.autoevaluacion([
+  { p: "¿Qué método del repositorio devuelve los magos que conocen un hechizo por su nombre?", r: "<p><code>List&lt;Mago&gt; findByHechizosNombre(String nombre);</code></p>" },
+  { p: "¿Hace falta escribir SQL para <code>findByGremioNombre</code>?", r: "<p>No. Spring Data arma la consulta (con el <code>JOIN</code> a la tabla <code>gremio</code>) a partir del nombre del método.</p>" }
 ])}
 `
   });

@@ -586,6 +586,6 @@ td code { white-space: nowrap; }
   .codigo { break-inside: avoid; }
 }
 
-/* ---------- Dos lados de una relación (contenido/relaciones.js) ---------- */
-.lados { border-left: 3px solid var(--turquesa, #28B3AC); padding-left: 1rem; margin: 1.25rem 0; }
-.lado-titulo { margin: 1rem 0 .25rem; }
+/* ---------- Dos tablas lado a lado (contenido/relaciones.js) ---------- */
+.dos-tablas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; align-items: start; }
+.tabla-titulo { margin: .75rem 0 .25rem; font-weight: 600; }

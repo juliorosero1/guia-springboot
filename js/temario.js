@@ -42,7 +42,15 @@ window.TEMARIO = [
       { id: "jpa", titulo: "Persistencia con JPA/Hibernate",
         subtemas: ["¿Qué es un ORM?", "Entidades y repositorios", "CRUD con Spring Data JPA"] },
       { id: "relaciones", titulo: "Relaciones entre entidades",
-        subtemas: ["Relación uno a muchos", "Relación muchos a muchos", "Consultas con datos relacionados"] },
+        subtemas: ["Relación uno a muchos", "Relación muchos a muchos", "Consultas con datos relacionados"],
+        hijos: [
+          { id: "relaciones", titulo: "¿Qué es una relación?" },
+          { id: "rel-muchos-a-uno", titulo: "Muchos a uno" },
+          { id: "rel-uno-a-muchos", titulo: "Uno a muchos" },
+          { id: "rel-dos-lados", titulo: "Las dos partes juntas" },
+          { id: "rel-muchos-a-muchos", titulo: "Muchos a muchos" },
+          { id: "rel-consultas", titulo: "Consultas con relaciones" }
+        ] },
       { id: "validacion", titulo: "Validación de datos",
         subtemas: ["Importancia de validar la información", "Anotaciones de validación (@NotBlank, @Size, @Email)", "Formularios con campos validados"] },
       { id: "errores", titulo: "Manejo de errores",
