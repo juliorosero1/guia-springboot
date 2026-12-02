@@ -32,7 +32,16 @@ window.TEMARIO = [
       { id: "base-datos-crud", titulo: "Conexión a base de datos y operaciones CRUD",
         subtemas: ["Configuración de la conexión a MySQL/PostgreSQL", "Recepción y envío de datos", "Operaciones CRUD"] },
       { id: "thymeleaf", titulo: "Vistas con Thymeleaf",
-        subtemas: ["@Controller frente a @RestController", "Sintaxis esencial: th:text, th:each, th:if, th:field", "CRUD con formularios HTML"] }
+        subtemas: ["@Controller frente a @RestController", "Sintaxis esencial: th:text, th:each, th:if, th:field", "CRUD con formularios HTML"],
+        hijos: [
+          { id: "thymeleaf", titulo: "¿Qué es Thymeleaf?" },
+          { id: "thy-controller", titulo: "El controlador: @Controller" },
+          { id: "thy-sintaxis", titulo: "Sintaxis esencial" },
+          { id: "thy-lista", titulo: "Vista: lista de magos" },
+          { id: "thy-formulario", titulo: "Vista: formulario" },
+          { id: "thy-relaciones", titulo: "Datos relacionados" },
+          { id: "thy-probar", titulo: "Probar y errores frecuentes" }
+        ] }
     ]
   },
   {
