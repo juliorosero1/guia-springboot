@@ -30,7 +30,9 @@ window.TEMARIO = [
           { id: "mago-completo", titulo: "Código completo" }
         ] },
       { id: "base-datos-crud", titulo: "Conexión a base de datos y operaciones CRUD",
-        subtemas: ["Configuración de la conexión a MySQL/PostgreSQL", "Recepción y envío de datos", "Operaciones CRUD"] }
+        subtemas: ["Configuración de la conexión a MySQL/PostgreSQL", "Recepción y envío de datos", "Operaciones CRUD"] },
+      { id: "thymeleaf", titulo: "Vistas con Thymeleaf",
+        subtemas: ["@Controller frente a @RestController", "Sintaxis esencial: th:text, th:each, th:if, th:field", "CRUD con formularios HTML"] }
     ]
   },
   {
