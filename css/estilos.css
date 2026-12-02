@@ -585,3 +585,7 @@ td code { white-space: nowrap; }
   #contenido { padding: 0; }
   .codigo { break-inside: avoid; }
 }
+
+/* ---------- Dos lados de una relación (contenido/relaciones.js) ---------- */
+.lados { border-left: 3px solid var(--turquesa, #28B3AC); padding-left: 1rem; margin: 1.25rem 0; }
+.lado-titulo { margin: 1rem 0 .25rem; }

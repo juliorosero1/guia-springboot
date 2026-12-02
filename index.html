@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;600&family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,600;0,700;0,800;1,400&display=swap">
-  <link rel="stylesheet" href="css/estilos.css">
+  <link rel="stylesheet" href="css/estilos.css?v=2">
 
   <script>
     // Aplica el tema guardado antes de pintar (evita parpadeo).
@@ -57,24 +57,26 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/http.min.js"></script>
 
   <!-- 1. Configuración y temario -->
-  <script src="js/config.js"></script>
-  <script src="js/temario.js"></script>
-  <script src="js/componentes.js"></script>
+  <script src="js/config.js?v=2"></script>
+  <script src="js/temario.js?v=2"></script>
+  <script src="js/componentes.js?v=2"></script>
 
-  <!-- 2. Páginas: agrega aquí un archivo por cada tema nuevo -->
-  <script src="contenido/inicio.js"></script>
-  <script src="contenido/backend.js"></script>
-  <script src="contenido/http-rest.js"></script>
-  <script src="contenido/spring-boot.js"></script>
-  <script src="contenido/mvc.js"></script>
-  <script src="contenido/ejercicio-mago.js"></script>
-  <script src="contenido/base-datos-crud.js"></script>
-  <script src="contenido/thymeleaf.js"></script>
-  <script src="contenido/relaciones.js"></script>
-  <script src="contenido/referencia-anotaciones.js"></script>
+  <!-- 2. Páginas: agrega aquí un archivo por cada tema nuevo.
+       Al publicar cambios, sube el número de ?v= para que los navegadores
+       no usen la versión guardada en caché. -->
+  <script src="contenido/inicio.js?v=2"></script>
+  <script src="contenido/backend.js?v=2"></script>
+  <script src="contenido/http-rest.js?v=2"></script>
+  <script src="contenido/spring-boot.js?v=2"></script>
+  <script src="contenido/mvc.js?v=2"></script>
+  <script src="contenido/ejercicio-mago.js?v=2"></script>
+  <script src="contenido/base-datos-crud.js?v=2"></script>
+  <script src="contenido/thymeleaf.js?v=2"></script>
+  <script src="contenido/relaciones.js?v=2"></script>
+  <script src="contenido/referencia-anotaciones.js?v=2"></script>
 
   <!-- 3. Aplicación -->
-  <script src="js/simulador.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/simulador.js?v=2"></script>
+  <script src="js/app.js?v=2"></script>
 </body>
 </html>
